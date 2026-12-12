@@ -41,7 +41,8 @@ Die anderen Repositories werden über relative Pfade eingebunden (z. B. `../mine
 
 | Container | Grundlage | Zweck |
 |---|---|---|
-| **api** | PHP 8.5 mit `pdo_mysql`, `redis`, `amqp`, `intl`, `opcache`, `zip` und Composer | Symfony-API aus `../minelife-api` |
+| **api** | `php:8.5-fpm` mit `pdo_mysql`, `redis`, `amqp`, `intl`, `opcache`, `zip`, `xdebug` und Composer 2.11 | Symfony-API aus `../minelife-api` (PHP-FPM, Port 9000 intern) |
+| **api-nginx** | `nginx:1.30-alpine` | Webserver vor der api, `http://localhost:8000` |
 | **db** | `mysql:8.4` | Datenbank, Zeichensatz `utf8mb4`, Zeitzone UTC (`+00:00`) |
 | **redis** | `redis:8.12` | Cache, Sitzungen |
 | **rabbitmq** | `rabbitmq:4.4-management` | Nachrichten (Symfony Messenger), Weboberfläche für die Entwicklung |
@@ -54,9 +55,10 @@ Die anderen Repositories werden über relative Pfade eingebunden (z. B. `../mine
 | **minecraft** | Paper 26.3 mit Java 25, Plugins aus `../minelife-plugins` |
 | **discord-bot** | Node.js 26 |
 
-## Vor dem Bau mit dem Nutzer klären
+## Entscheidungen
 
-- **Webserver für PHP:** nginx mit PHP-FPM (klassisch, zwei Container) oder FrankenPHP (ein Container, moderner). Vor- und Nachteile kurz darstellen und entscheiden lassen. Die Entscheidung im Stack-Dokument nachtragen.
+- **Webserver für PHP:** nginx mit PHP-FPM (zwei Container), entschieden am 12.12.2026. Im Stack-Dokument nachgetragen.
+- **Eigene Werte** über `compose.override.yaml` statt `.env.local`, weil Docker Compose `.env.local` nicht automatisch liest.
 
 ## Regeln
 
@@ -66,7 +68,7 @@ Die anderen Repositories werden über relative Pfade eingebunden (z. B. `../mine
 - **Daten** von MySQL, Redis und RabbitMQ in benannten Volumes, damit sie Neustarts überleben.
 - **Healthchecks** für db, redis und rabbitmq. Die api startet erst, wenn sie bereit sind.
 - **Composer und PHP-Befehle** laufen im Container, z. B. `docker compose run --rm api composer install`. Auf Windows wird kein PHP gebraucht.
-- **Konfiguration** über `.env` mit Standardwerten für die Entwicklung. Eigene Werte in `.env.local`, die nicht ins Repository kommt. Keine echten Zugangsdaten im Repository.
+- **Konfiguration** über `.env` mit Standardwerten für die Entwicklung. Eigene Werte in `compose.override.yaml`, die nicht ins Repository kommt. Keine echten Zugangsdaten im Repository.
 - **Xdebug** nur bei Bedarf, über eine Umgebungsvariable einschaltbar.
 - **Einfach halten:** nur Dienste und Einstellungen, die gerade gebraucht werden. Für Docker gibt es keine eigene Coding Guideline, es gelten die allgemeinen Grundsätze: lesbar, dann wartbar, dann performant.
 
@@ -74,19 +76,24 @@ Die anderen Repositories werden über relative Pfade eingebunden (z. B. `../mine
 
 Die Repositories liegen auf `D:\`. Docker Desktop bindet Windows-Ordner über WSL 2 ein, das kann bei Symfony langsam sein, vor allem bei `vendor/` und `var/`. Falls die API spürbar langsam ist: `var/` (und bei Bedarf `vendor/`) in benannte Volumes legen statt aus dem Windows-Ordner einzubinden. Erst messen, dann ändern.
 
+## Git
+
+- **Führe nie selbstständig Git-Befehle aus.** Das gilt für alle Befehle, auch lesende wie `git status` oder `git diff`, und erst recht für `commit`, `push`, `pull`, `checkout`, `merge`, `rebase`, `reset` und `stash`. Git-Befehle nur, wenn der Nutzer es ausdrücklich verlangt. `.claude/settings.json` lässt dafür zusätzlich jedes Mal nachfragen.
+- **Commit-Nachrichten** nach Conventional Commits, **nur die Kopfzeile**, z. B. `feat(player): add profile endpoint`. Einen Text darunter nur, wenn die Kopfzeile allein nicht reicht.
+- **Kein `Co-Authored-By`** und keine andere Kennzeichnung von Claude in Commits oder Pull Requests.
+- Schlägst du einen Commit vor, nenne nur die Nachricht. Den Commit macht der Nutzer, außer er bittet dich ausdrücklich darum.
+
 ## Konventionen
 
 - Kommentare und Dateinamen auf Englisch, Dokumentation für das Team auf Deutsch
-- Commits nach Conventional Commits (`feat:`, `fix:`, `chore:` ...)
+- Commits nach Conventional Commits, nur Kopfzeile (siehe Abschnitt Git)
 - `main` ist immer lauffähig
 
 ## Stand und nächste Schritte
 
-Das Repository enthält bisher nur diese Datei und die README. Als Nächstes:
+Phase 1 ist angelegt: `compose.yaml`, `.env`, `docker/api` (Dockerfile, `php.ini`, `xdebug.ini`), `docker/nginx/api.conf`, `docker/db/init` (Test-Datenbank), README mit Befehlen.
 
-1. **Webserver** mit dem Nutzer klären (siehe oben).
-2. **`compose.yaml`** mit db, redis, rabbitmq und api, inklusive Healthchecks, Volumes und Ports.
-3. **Dockerfile für api** mit PHP 8.5, den Erweiterungen und Composer.
-4. **Prüfen:** Alle Container starten und sind gesund, `docker compose run --rm api php -v` zeigt PHP 8.5, Composer läuft.
-5. **README** um die Befehle zum Starten, Stoppen und Zurücksetzen ergänzen.
-6. Danach geht es in `minelife-api` mit dem Symfony-Grundgerüst weiter.
+Als Nächstes:
+
+1. **Prüfen** (noch offen, Docker war beim Anlegen nicht installiert): Alle Container starten und sind gesund, `docker compose run --rm api php -v` zeigt PHP 8.5, `php -m` zeigt alle Erweiterungen, Composer läuft, `minelife_test` existiert. Dabei bestätigen, dass der Tag `nginx:1.30-alpine` existiert.
+2. Danach geht es in `minelife-api` mit dem Symfony-Grundgerüst weiter.
